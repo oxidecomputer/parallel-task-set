@@ -125,10 +125,13 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
         Self::new_with_parallelism(DEFAULT_MAX_PARALLELISM)
     }
 
-    /// Creates a new [ParallelTaskSet], with `max_parallism` as the
+    /// Creates a new [ParallelTaskSet], with `max_parallelism` as the
     /// maximum number of tasks to run in parallel.
+    ///
+    /// See [the type-level documentation](ParallelTaskSet#limiting-parallelism)
+    /// for more details.
     pub fn new_with_parallelism(
-        max_parallism: NonZeroUsize,
+        max_parallelism: NonZeroUsize,
     ) -> ParallelTaskSet<T> {
         let set = JoinSet::new();
 
@@ -344,8 +347,10 @@ mod test {
     async fn test_spawn_many() {
         let count = Arc::new(AtomicUsize::new(0));
 
-        let task_limit = NonZeroUsize::new(16).expect("16 != 0");
-        let mut set = ParallelTaskSet::new_with_parallelism(task_limit);
+        let task_limit = 16;
+        let mut set = ParallelTaskSet::new_with_parallelism(
+            NonZeroUsize::new(task_limit).expect("16 != 0"),
+        );
         let mut i = 0;
 
         let mut check_watermark = |watermark: usize| {
@@ -400,8 +405,10 @@ mod test {
     #[tokio::test]
     async fn test_capacity_not_released_until_drained() {
         const TASKS: usize = 100;
-        let limit = NonZeroUsize::new(4).expect("4 != 0");
-        let mut set = ParallelTaskSet::new_with_parallelism(limit);
+        let limit = 4;
+        let mut set = ParallelTaskSet::new_with_parallelism(
+            NonZeroUsize::new(limit).expect("4 != 0"),
+        );
         let mut outputs = Vec::with_capacity(TASKS);
 
         for i in 0..TASKS {
