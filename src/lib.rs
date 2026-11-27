@@ -3,11 +3,15 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use std::future::Future;
+use std::num::NonZeroUsize;
 use tokio::task::JoinError;
 use tokio::task::JoinSet;
 
 /// The default number of parallel tasks used by [ParallelTaskSet].
-pub const DEFAULT_MAX_PARALLELISM: usize = 16;
+pub const DEFAULT_MAX_PARALLELISM: NonZeroUsize = match NonZeroUsize::new(16) {
+    Some(n) => n,
+    None => unreachable!(), // 16 != 0 (source: that's just how numbers work)
+};
 
 /// A collection of tokio tasks which execute in parallel on distinct tokio
 /// tasks, up to a user-specified maximum amount of parallelism.
@@ -69,7 +73,8 @@ pub const DEFAULT_MAX_PARALLELISM: usize = 16;
 /// # async fn main() {
 /// use parallel_task_set::ParallelTaskSet;
 ///
-/// let mut tasks = ParallelTaskSet::new_with_parallelism(4);
+/// let limit = NonZeroUsize::new(4).expect("4 != 0");
+/// let mut tasks = ParallelTaskSet::new_with_parallelism(limit);
 /// let mut outputs = Vec::new();
 ///
 /// for i in 0..100 {
@@ -101,7 +106,7 @@ pub const DEFAULT_MAX_PARALLELISM: usize = 16;
 /// [`join_remaining()`]: ParallelTaskSet::join_remaining
 pub struct ParallelTaskSet<T> {
     set: JoinSet<T>,
-    max_parallelism: usize,
+    max_parallelism: NonZeroUsize,
 }
 
 impl<T: 'static + Send> Default for ParallelTaskSet<T> {
@@ -122,7 +127,9 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
 
     /// Creates a new [ParallelTaskSet], with `max_parallism` as the
     /// maximum number of tasks to run in parallel.
-    pub fn new_with_parallelism(max_parallelism: usize) -> ParallelTaskSet<T> {
+    pub fn new_with_parallelism(
+        max_parallism: NonZeroUsize,
+    ) -> ParallelTaskSet<T> {
         let set = JoinSet::new();
 
         Self { max_parallelism, set }
@@ -173,7 +180,7 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
     where
         F: Future<Output = T> + Send + 'static,
     {
-        let output = if self.set.len() >= self.max_parallelism {
+        let output = if self.set.len() >= self.max_parallelism.get() {
             // If we have reached the parallelism limit, we must wait for at
             // least one task to complete before spawning the new one.
             self.join_next().await
@@ -337,7 +344,7 @@ mod test {
     async fn test_spawn_many() {
         let count = Arc::new(AtomicUsize::new(0));
 
-        let task_limit = 16;
+        let task_limit = NonZeroUsize::new(16).expect("16 != 0");
         let mut set = ParallelTaskSet::new_with_parallelism(task_limit);
         let mut i = 0;
 
@@ -393,7 +400,7 @@ mod test {
     #[tokio::test]
     async fn test_capacity_not_released_until_drained() {
         const TASKS: usize = 100;
-        let limit = 4;
+        let limit = NonZeroUsize::new(4).expect("4 != 0");
         let mut set = ParallelTaskSet::new_with_parallelism(limit);
         let mut outputs = Vec::with_capacity(TASKS);
 
