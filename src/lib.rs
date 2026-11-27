@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use std::future::Future;
+use tokio::task::JoinError;
 use tokio::task::JoinSet;
 
 /// The default number of parallel tasks used by [ParallelTaskSet].
@@ -190,7 +191,7 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
     ///
     /// This method panics if the task returns a JoinError
     pub async fn join_next(&mut self) -> Option<T> {
-        self.set.join_next().await.map(|r| r.expect("Failed to join task"))
+        self.set.join_next().await.map(unwrap_join_result)
     }
 
     /// Returns the output of a task that has completed, if there are any such
@@ -209,7 +210,7 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
     ///
     /// [`join_next`]: Self::join_next
     pub fn try_join_next(&mut self) -> Option<T> {
-        self.set.try_join_next().map(|r| r.expect("Failed to join task"))
+        self.set.try_join_next().map(unwrap_join_result)
     }
 
     /// Wait for all remaining tasks to complete and return their output.
@@ -308,6 +309,13 @@ where
         // exists.
         let upper = Some(self.set.set.len() + lower);
         (lower, upper)
+    }
+}
+
+fn unwrap_join_result<T>(result: Result<T, JoinError>) -> T {
+    match result {
+        Ok(output) => output,
+        Err(err) => std::panic::resume_unwind(err.into_panic()),
     }
 }
 
