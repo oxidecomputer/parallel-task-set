@@ -3,8 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use std::future::Future;
-use std::sync::Arc;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 use tokio::task::JoinSet;
 
 /// The default number of parallel tasks used by [ParallelTaskSet].
@@ -101,8 +99,8 @@ pub const DEFAULT_MAX_PARALLELISM: usize = 16;
 /// [`join_next()`]: ParallelTaskSet::join_next
 /// [`join_remaining()`]: ParallelTaskSet::join_remaining
 pub struct ParallelTaskSet<T> {
-    semaphore: Arc<Semaphore>,
-    set: JoinSet<(OwnedSemaphorePermit, T)>,
+    set: JoinSet<T>,
+    max_parallelism: usize,
 }
 
 impl<T: 'static + Send> Default for ParallelTaskSet<T> {
@@ -123,11 +121,10 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
 
     /// Creates a new [ParallelTaskSet], with `max_parallism` as the
     /// maximum number of tasks to run in parallel.
-    pub fn new_with_parallelism(max_parallism: usize) -> ParallelTaskSet<T> {
-        let semaphore = Arc::new(Semaphore::new(max_parallism));
+    pub fn new_with_parallelism(max_parallelism: usize) -> ParallelTaskSet<T> {
         let set = JoinSet::new();
 
-        Self { semaphore, set }
+        Self { max_parallelism, set }
     }
 
     /// Spawn the provided `future`, potentially returning the outputs of
@@ -174,47 +171,15 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
     where
         F: Future<Output = T> + Send + 'static,
     {
-        let (permit, output) =
-            match Arc::clone(&self.semaphore).try_acquire_owned() {
-                Ok(permit) => (permit, None),
-                Err(TryAcquireError::Closed) => {
-                    unreachable!("we never close the semaphore")
-                }
-                Err(TryAcquireError::NoPermits) => {
-                    let joined = self
-                        .set
-                        .join_next()
-                        .await
-                        .transpose()
-                        .expect("Failed to join task");
-                    match joined {
-                        // If another task has completed, let's reuse its
-                        // permit, avoiding a few atomic operations (to drop the
-                        // permit, which increments the semaphore's permit count
-                        // and decrements the `Arc<Semaphore>`'s ref count, and
-                        // then to acquire a new permit, which does the
-                        // inverse...).
-                        Some((permit, output)) => (permit, Some(output)),
-                        // It would be strange to end up here: the call to
-                        // `try_acquire_owned()` should not return `NoPermits`
-                        // unless there was a joined task to consume, but
-                        // somehow, there wasn't one. Nonetheless, let's handle
-                        // that gracefully by acquiring a new one.
-                        None => {
-                            let permit = Arc::clone(&self.semaphore)
-                                .acquire_owned()
-                                .await
-                                .expect("we never close the semaphore");
-                            (permit, None)
-                        }
-                    }
-                }
-            };
+        let output = if self.set.len() >= self.max_parallelism {
+            // If we have reached the parallelism limit, we must wait for at
+            // least one task to complete before spawning the new one.
+            self.join_next().await
+        } else {
+            None
+        };
 
-        self.set.spawn(async move {
-            let output = future.await;
-            (permit, output)
-        });
+        self.set.spawn(future);
 
         CompletedTasks { next: output, set: self }
     }
@@ -225,10 +190,7 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
     ///
     /// This method panics if the task returns a JoinError
     pub async fn join_next(&mut self) -> Option<T> {
-        self.set.join_next().await.map(|r| {
-            let (_permit, output) = r.expect("Failed to join task");
-            output
-        })
+        self.set.join_next().await.map(|r| r.expect("Failed to join task"))
     }
 
     /// Returns the output of a task that has completed, if there are any such
@@ -247,10 +209,7 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
     ///
     /// [`join_next`]: Self::join_next
     pub fn try_join_next(&mut self) -> Option<T> {
-        self.set.try_join_next().map(|r| {
-            let (_permit, output) = r.expect("Failed to join task");
-            output
-        })
+        self.set.try_join_next().map(|r| r.expect("Failed to join task"))
     }
 
     /// Wait for all remaining tasks to complete and return their output.
