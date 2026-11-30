@@ -221,18 +221,8 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
     /// # Panics
     ///
     /// This method panics any of the tasks return a JoinError
-    pub async fn join_remaining(mut self) -> Vec<T> {
-        // N.B. that this does not use `JoinSet::join_all`, because that
-        // function returns a `Vec` of each task's output. If we were to use
-        // that here, we would need to drain that vec and then allocate a new
-        // one, just to get rid of the permits that each task outputs alongside
-        // their actual output. By looping ourselves, we avoid the superfluous
-        // allocation.
-        let mut output = Vec::with_capacity(self.set.len());
-        while let Some(task) = self.join_next().await {
-            output.push(task);
-        }
-        output
+    pub async fn join_remaining(self) -> Vec<T> {
+        self.set.join_all().await
     }
 }
 
