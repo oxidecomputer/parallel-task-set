@@ -158,8 +158,9 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
     ///
     /// # Panics
     ///
-    /// This method panics if it must await the completion of a currently
-    /// running task, and that task returns a [`tokio::task::JoinError`].
+    /// If this method must await the completion of a currently running task,
+    /// and that task has panicked, this method propagates the panic (i.e. by
+    /// panicking itself with the same message as the panicked task).
     ///
     /// [`max_parallelism`]: ParallelTaskSet#limiting-parallelism
     /// [`join_next()`]: Self::join_next
@@ -189,7 +190,9 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
     ///
     /// # Panics
     ///
-    /// This method panics if the task returns a JoinError
+    /// If the next completed task has panicked, this method propagates the
+    /// panic (i.e. by panicking itself with the same message as the panicked
+    /// task).
     pub async fn join_next(&mut self) -> Option<T> {
         self.set.join_next().await.map(unwrap_join_result)
     }
@@ -205,8 +208,9 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
     ///
     /// # Panics
     ///
-    /// This method panics if the next completed task has returned a
-    /// [`tokio::task::JoinError`].
+    /// If the next completed task has panicked, this method propagates the
+    /// panic (i.e. by panicking itself with the same message as the panicked
+    /// task).
     ///
     /// [`join_next`]: Self::join_next
     pub fn try_join_next(&mut self) -> Option<T> {
@@ -221,7 +225,9 @@ impl<T: 'static + Send> ParallelTaskSet<T> {
     ///
     /// # Panics
     ///
-    /// This method panics any of the tasks return a JoinError
+    /// If any of the remaining tasks have panicked, this method propagates the
+    /// panic (i.e. by panicking itself with the same message as the panicked
+    /// task).
     pub async fn join_remaining(self) -> Vec<T> {
         self.set.join_all().await
     }
