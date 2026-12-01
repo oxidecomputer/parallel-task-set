@@ -4,16 +4,13 @@ name: Publish releases
 on:
     push:
         tags:
-            - "v[0-9]*.[0-9]*.[0-9]*"
+            - "*"
 
 jobs:
     release:
-        if: github.repository_owner == 'oxidecomputer' && startsWith(github.ref_name, 'parallel-task-set')
+        if: github.repository_owner == 'oxidecomputer'
         runs-on: ubuntu-latest
         environment: release
-        permissions:
-            id-token: write # Required for OIDC token exchange
-            contents: write # Required for creating releases
         steps:
             - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
               with:
