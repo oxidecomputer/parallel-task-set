@@ -72,6 +72,7 @@ pub const DEFAULT_MAX_PARALLELISM: NonZeroUsize = match NonZeroUsize::new(16) {
 /// # #[tokio::main(flavor = "current_thread")]
 /// # async fn main() {
 /// use parallel_task_set::ParallelTaskSet;
+/// use std::num::NonZeroUsize;
 ///
 /// let limit = NonZeroUsize::new(4).expect("4 != 0");
 /// let mut tasks = ParallelTaskSet::new_with_parallelism(limit);
