@@ -6,7 +6,7 @@ license = "MPL-2.0"
 readme = "README.md"
 description = """
 A set of Tokio tasks running in parallel, with a built-in concurrency limit.
-""""
+"""
 
 [dependencies.tokio]
 version = "1.52.1"
